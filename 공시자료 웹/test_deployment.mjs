@@ -12,7 +12,7 @@ import {proxyConfiguration,build} from '../deployment/build-vercel.mjs';
 
 const secret='test-origin-'.repeat(4),password='test-password-only-1234';
 const config=()=>deploymentConfig({ENERGY_DEPLOYED:'1',ENERGY_ACCESS_PASSWORD:password,ENERGY_ORIGIN_SECRET:secret,ENERGY_APP_DATA:'/data',PORT:'8768'});
-const request=()=>({headers:{'x-origin-secret':secret,'x-forwarded-host':'working-student.test','x-forwarded-proto':'https',origin:'https://working-student.test','x-real-ip':'127.0.0.1'}});
+const request=()=>({headers:{'x-origin-secret':secret,'x-working-student-host':'working-student.test','x-working-student-proto':'https',origin:'https://working-student.test','x-real-ip':'127.0.0.1'}});
 test('deployment refuses missing password, origin secret and persistent data path',()=>{
   const good={ENERGY_DEPLOYED:'1',ENERGY_ACCESS_PASSWORD:password,ENERGY_ORIGIN_SECRET:secret,ENERGY_APP_DATA:'/data'};
   for(const key of ['ENERGY_ACCESS_PASSWORD','ENERGY_ORIGIN_SECRET','ENERGY_APP_DATA'])assert.throws(()=>deploymentConfig({...good,[key]:''}));
@@ -20,7 +20,8 @@ test('deployment refuses missing password, origin secret and persistent data pat
 });
 test('only the configured proxy and matching browser origin can reach the backend',()=>{
   const access=accessControl(config()),r=request();assert.equal(access.request(r),'https://working-student.test');
-  for(const changed of [{'x-origin-secret':'wrong'},{origin:'https://other.test'},{'x-forwarded-proto':'http'},{'x-forwarded-host':'bad.test/path'}])assert.throws(()=>access.request({...r,headers:{...r.headers,...changed}}));
+  for(const changed of [{'x-origin-secret':'wrong'},{origin:'https://other.test'},{'x-working-student-proto':'http'},{'x-working-student-host':'bad.test/path'}])assert.throws(()=>access.request({...r,headers:{...r.headers,...changed}}));
+  assert.equal(access.request({...r,headers:{...r.headers,'x-forwarded-host':'load-balancer.test','x-forwarded-proto':'http'}}),'https://working-student.test');
 });
 test('login cookies expire and logout invalidates access; failed attempts are limited',()=>{
   let time=0;const access=accessControl(config(),{now:()=>time}),r=request();assert.equal(access.loggedIn(r),false);
@@ -32,11 +33,11 @@ test('Vercel build proxies all paths without publishing backend secrets as stati
   const env={ENERGY_BACKEND_URL:'https://backend.example.com',ENERGY_ORIGIN_SECRET:secret};const routes=proxyConfiguration(env).routes;assert.equal(routes[0].dest,'https://backend.example.com/$1');assert.equal(routes[0].transforms[0].op,'set');
   for(const url of [undefined,'http://backend.example.com','https://user:pass@backend.example.com','https://backend.example.com/path','https://localhost'])assert.throws(()=>proxyConfiguration({...env,ENERGY_BACKEND_URL:url}));
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'working-student-build-'));
-  try{await build(env,root);assert.deepEqual(await fs.readdir(path.join(root,'.vercel/output/static')),[]);const content=JSON.parse(await fs.readFile(path.join(root,'.vercel/output/config.json')));assert.equal(content.version,3);}finally{assert.equal(path.dirname(root),os.tmpdir());await fs.rm(root,{recursive:true,force:true});}
+  try{await build(env,root);assert.deepEqual(await fs.readdir(path.join(root,'.vercel/output/static')),[]);const raw=await fs.readFile(path.join(root,'.vercel/output/config.json'),'utf8'),content=JSON.parse(raw);assert.equal(content.version,3);assert.ok(!raw.includes(secret));assert.ok(raw.includes('$host'));}finally{assert.equal(path.dirname(root),os.tmpdir());await fs.rm(root,{recursive:true,force:true});}
 });
 test('deployed HTTP flow: protected login, EVS ZIP, logout and restart persistence',{timeout:90000},async t=>{
   const base=path.join(appRoot,'.data','deployment-tests');await fs.mkdir(base,{recursive:true});const data=await fs.mkdtemp(path.join(base,'run-')),port=8768,url=`http://127.0.0.1:${port}`;let child;
-  const originSecret=randomBytes(24).toString('hex');const headers={'x-origin-secret':originSecret,'x-forwarded-host':'working-student.test','x-forwarded-proto':'https',origin:'https://working-student.test','x-real-ip':'127.0.0.1'};
+  const originSecret=randomBytes(24).toString('hex');const headers={'x-origin-secret':originSecret,'x-working-student-host':'working-student.test','x-working-student-proto':'https',origin:'https://working-student.test','x-real-ip':'127.0.0.1'};
   async function stop(){if(child?.exitCode===null){child.kill();await once(child,'exit');}}
   async function start(){let log='';child=spawn(process.execPath,[path.join(appRoot,'server.mjs')],{windowsHide:true,env:{...process.env,ENERGY_DEPLOYED:'1',ENERGY_SPREADSHEET_ENGINE:'portable',ENERGY_ACCESS_PASSWORD:password,ENERGY_ORIGIN_SECRET:originSecret,ENERGY_APP_DATA:data,PORT:String(port)}});child.stdout.on('data',x=>log+=x);child.stderr.on('data',x=>log+=x);for(let i=0;i<100&&!log.includes('Server:');i++)await new Promise(r=>setTimeout(r,50));assert.match(log,/Server:/);}
   t.after(async()=>{await stop();const resolved=await fs.realpath(data),root=await fs.realpath(base);assert.equal(path.dirname(resolved).toLowerCase(),root.toLowerCase());await fs.rm(resolved,{recursive:true,force:true});});

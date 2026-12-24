@@ -11,6 +11,8 @@ Docker 이미지는 공개 Python 패키지 `formulas`로 SFIMS 수식을 독립
 - 계정 연결·환경 변수 등록·호스팅 요금제 승인 전에는 실제 온라인 서비스가 만들어지지 않습니다.
 - `render.yaml`은 **2GB RAM 서버 1개 + 5GB 영구 디스크**를 준비하는 **유료 구성**입니다. 적용 전 Render에 표시되는 요금을 확인해야 합니다. 이 파일을 커밋하거나 push하는 것만으로 Render 요금이 발생하거나 서버가 생성되지는 않습니다.
 
+2026-12-24에 확인한 기본 요금은 서버 월 $25 + 디스크 5GB × $0.25 = **월 $26.25**입니다. 세금·추가 사용량은 별도이며, 실제 생성 화면과 [공식 요금표](https://render.com/pricing)를 우선합니다. 유료 서버 생성은 사용자 비용 확인 후 진행합니다.
+
 ## 1. 계산 서버 만들기
 
 [Render Blueprint 배포](https://dashboard.render.com/select-repo?type=blueprint)에서 로그인하고 공개 저장소 `https://github.com/cosmos4me/working-student`를 선택합니다. 저장소 루트의 `render.yaml`을 읽도록 설정합니다.

@@ -21,8 +21,8 @@ export function accessControl(config,{now=Date.now}={}){
     let origin=config.origin;
     if(config.deployed){
       if(!equal(req.headers['x-origin-secret'],config.originSecret))throw failure('페이지를 찾을 수 없습니다.',404);
-      const host=String(req.headers['x-forwarded-host']??'');
-      if(!/^[a-zA-Z0-9.-]+(?::\d+)?$/.test(host)||req.headers['x-forwarded-proto']!=='https')throw failure('프록시 주소를 확인하세요.',403);
+      const host=String(req.headers['x-working-student-host']??'');
+      if(!/^[a-zA-Z0-9.-]+(?::\d+)?$/.test(host)||req.headers['x-working-student-proto']!=='https')throw failure('프록시 주소를 확인하세요.',403);
       origin='https://'+host.toLowerCase();
     }else if(![`127.0.0.1:${config.port}`,`localhost:${config.port}`].includes(req.headers.host))throw failure('로컬 주소로만 접속할 수 있습니다.',403);
     if(req.headers.origin&&req.headers.origin!==origin)throw failure('다른 웹사이트에서 보낸 요청은 허용하지 않습니다.',403);
