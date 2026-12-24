@@ -31,15 +31,13 @@ function updateContext(){
   const gas=S.mode!=='electricity',electricity=S.mode!=='gas';const m=Number($('#month').value);S.month=m;S.year=Number($('#year').value);
   $('#context-mode').textContent=energyLabel(S.mode);$('#context-month').textContent=`${S.year}년 ${m}월`;
   const writingDate=new Date(Date.UTC(S.year,m,1));
-  $('#period-explanation').textContent=electricity?`${S.year}년 ${m}월 사용량 → 통합시트 ${m}월 / 전력사용량정리 ${writingDate.getUTCFullYear()}년 ${writingDate.getUTCMonth()+1}월판`:`${S.year}년 ${m}월 사용량을 통합시트의 같은 월에 반영합니다.`;
+  $('#period-explanation').textContent=electricity?`정리 파일: ${writingDate.getUTCFullYear()}년 ${writingDate.getUTCMonth()+1}월판`:'';
   const master=S.uploads.master?.id;
   const layoutKey=[master,S.mode,S.year,m].join(':');
   if(S.layoutKey!==layoutKey){S.layoutKey=layoutKey;S.layout=null;clearTimeout(S.layoutTimer);if(master&&m&&S.year)S.layoutTimer=setTimeout(()=>refreshLayout(layoutKey,master,S.mode,S.year,m),180);}
   const shownLayout=S.job?.report?.layout?{...S.job.report.layout,valid:true}:S.layout;
   $('#context-column').textContent=shownLayout?.valid?`${layoutLabel(shownLayout)}${shownLayout.projected?' · 확장 예정':''}`:shownLayout?.error?'위치 확인 필요':master?'헤더 확인 중':'기준 파일 필요';
   $('#new-file-count').textContent=`새 자료 ${S.mode==='both'?3:gas?1:2}개`;
-  $('#rule-title').textContent=S.mode==='both'?'SFIMS 분배 + 전력 정리 검증':gas?'SFIMS 분배 필수':'정리 파일 검증 후 반영';
-  $('#rule-text').textContent=S.mode==='both'?'가스는 분배표를 거치고, 전기는 J열과 연건 구간을 검증해 통합본 하나로 만듭니다.':gas?'원본 합계를 그대로 넣지 않고, 기준표의 분배 수식을 거칩니다.':'전력사용량정리 J열과 합계를 먼저 검증하고 연건 구간도 함께 반영합니다.';
   $('.source-month-row').classList.toggle('hidden',!gas);
   $('#gas-manual').classList.toggle('hidden',!gas);$('#electricity-manual').classList.toggle('hidden',!electricity);
   const required=S.mode==='both'?['gas','csv','boundary']:gas?['gas']:['csv','boundary'];
@@ -49,8 +47,8 @@ function updateContext(){
   const unsaved=Object.keys(S.templateDraft).length>0;
   const ready=!busy&&!!master&&required.every(k=>S.uploads[k])&&baseReady&&!unsaved&&S.loading.size===0&&S.boot?.runtime.python&&S.boot?.runtime.artifact&&S.layout?.valid;
   $('#calculate').disabled=!ready;
-  $('#form-hint').textContent=S.loading.size?'파일을 복사하고 있습니다.':!master?'최신 통합시트를 이번 작업에 새로 업로드하세요.':unsaved?'선택한 양식을 저장해주세요.':!baseReady?'계산 양식을 먼저 설정해주세요.':S.layout?.error?S.layout.error:!S.layout?'연도·월 헤더에서 반영 위치를 확인하고 있습니다.':S.layout.projected?`${S.year}년 영역을 기존 양식으로 확장합니다. ${layoutLabel(S.layout)}에 반영할 원본을 선택하세요.`:ready?`${S.year}년 ${m}월 · ${layoutLabel(S.layout)}에 반영할 준비가 됐습니다.`:'처리할 항목의 원본 파일을 모두 선택해주세요.';
-  $('#baseline-name').textContent=S.uploads.master?.name??S.job?.inputMasterName??'매번 최신 파일을 선택하세요';
+  $('#form-hint').textContent=S.loading.size?'파일 확인 중':!master?'최신 통합시트를 새로 업로드하세요.':unsaved?'양식을 저장하세요.':!baseReady?'계산 양식을 등록하세요.':S.layout?.error?S.layout.error:!S.layout?'반영 위치 확인 중':S.layout.projected?`${S.year}년 영역 확장 예정`:ready?'계산할 수 있습니다.':'필수 파일을 선택하세요.';
+  $('#baseline-name').textContent=S.uploads.master?.name??S.job?.inputMasterName??'통합시트 미선택';
   for(const kind of ['sfims','summary']){const a=S.boot?.assets.find(a=>a.id===S.boot.defaults[kind]);$(`#current-${kind}`).textContent=a?.available===false?'다시 등록 필요':a?.name??'등록 필요';}
   if(S.boot&&(!S.boot.runtime.python||!S.boot.runtime.artifact))$('#form-hint').textContent='계산 실행 환경이 준비되지 않았습니다. 실행 안내를 확인해주세요.';
 }
@@ -147,17 +145,15 @@ function openJob(job){
   $('#result-badge').textContent=job.report.pending.length?'확인 대기 포함':job.status==='done'?'저장 검증 완료':'계산 검증 완료';$('#result-badge').className=`badge ${job.report.pending.length?'warning':'success'}`;
   $('#metric-total').textContent=num(r.totals.total);$('#metric-yoy').textContent=r.yearComparisonAvailable?`${r.yearlyLarge.length}개`:'자료 없음';$('#metric-missing').textContent=`${r.missing.length}개`;
   const notes=[];
-  if(r.layout)notes.push(`연도·월 헤더 확인: ${job.year}년 ${job.month}월 ${r.layout.targetColumn}열 / 전월 ${r.layout.previousColumn}열${r.layout.previousYearColumn?` / 전년 동기 ${r.layout.previousYearColumn}열`:''}`);
-  if(r.yearExtension)notes.push(`${r.yearExtension.fromYear+1}~${r.yearExtension.toYear}년 영역을 기존 16열 양식으로 확장했습니다. 이전 해 사용량은 복사하지 않았습니다.`);
-  if(r.pending.length)notes.push(`43-2·56-1·303동 중 ${r.pending.length}개가 별도 수령 확인 대기입니다. ${r.mode==='gas'||job.mode==='gas'?'이 값은 확정되지 않았으므로 최종 공시 완료로 보지 마세요.':'CSV 계산값을 사용했으며 별도 수령값과 최종 대조해야 합니다.'}`);
+  if(r.yearExtension)notes.push(`${r.yearExtension.fromYear+1}~${r.yearExtension.toYear}년 영역 추가`);
+  if(r.pending.length)notes.push(`별도 수령 확인 대기 ${r.pending.length}개${r.mode==='gas'||job.mode==='gas'?'':' · 현재 CSV 값 사용'}`);
   if(r.totals.campus!==undefined)notes.push(`관악 합계 ${num(r.totals.total)} / 연건 합계 ${num(r.totals.campus)}. 함춘회관은 본관 합산입니다.`);
-  if(!r.yearComparisonAvailable)notes.push('전년도 같은 월의 헤더를 확인할 수 없어 전년 동기 비교를 제공하지 않습니다.');
-  if(r.yearZero.length)notes.push(`전년값 0에서 사용량이 발생한 ${r.yearZero.length}개 항목은 증감률을 계산하지 않습니다.`);
-  notes.push(`전월 재현 ${r.totals.previousValidated}개 행 검증 완료. 전월 대비 ±20% 초과는 ${r.monthlyLarge.length}개로 전년 동기와 별도입니다.`);
+  if(!r.yearComparisonAvailable)notes.push('전년 동기 자료 없음');
+  if(r.yearZero.length)notes.push(`전년값 0인 ${r.yearZero.length}개는 증감률 제외`);
   $('#result-notes').replaceChildren(...notes.map(text=>Object.assign(document.createElement('p'),{textContent:text})));
   $('#apply').classList.toggle('hidden',job.status!=='ready');
   $('#download-panel').classList.toggle('hidden',!job.files.length);
-  $('#download-hint').textContent=job.status==='ready'?(job.mode==='gas'?'검토 엑셀을 먼저 확인하세요. 통합시트는 결과 생성 후 내려받을 수 있습니다.':'전력사용량정리를 지금 내려받을 수 있습니다. 통합시트는 결과 생성 후 추가됩니다.'):'필요한 결과 파일을 각각 내려받으세요.';
+  $('#download-hint').textContent=job.status==='ready'?'통합시트는 결과 생성 후 내려받을 수 있습니다.':'';
   const downloadLabels={master:'통합시트 다운로드',summary:'전력사용량정리 다운로드',review:'검토 엑셀 다운로드',csv:'비교 CSV 다운로드'};
   $('#downloads').innerHTML=job.files.map((f,i)=>`<a class="download-item ${f.key==='summary'?'summary-download':''}" data-download="${i}" href="${esc(f.url)}">${icon('file')}<span>${esc(downloadLabels[f.key]??f.label)}<small>${esc(f.name)}</small></span></a>`).join('');
   renderTable();updateContext();

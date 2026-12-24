@@ -125,7 +125,7 @@ const server=http.createServer(async(req,res)=>{
       let body=await fs.readFile(path.join(appRoot,'public',staticFile));
       if(pathname==='/'){
         let html=body.toString('utf8').replace('__LOCAL_TOKEN__',token);
-        if(deployment.deployed)html=html.replaceAll('내 PC 전용','접근 보호').replaceAll('파일은 외부 서버로 전송되지 않습니다.','파일은 계산 서버에서 처리됩니다.').replaceAll('127.0.0.1 · 로컬 실행','로그인한 작업 공간').replaceAll('로컬 워크스페이스','온라인 작업 공간').replaceAll('로컬 작업 공간','온라인 작업 공간').replace('class="nav hidden" id="logout"','class="nav" id="logout"');
+        if(deployment.deployed)html=html.replace('<strong id="environment-label">내 PC</strong>','<strong id="environment-label">온라인</strong>').replace('class="nav hidden" id="logout"','class="nav" id="logout"');
         body=Buffer.from(html);res.setHeader('Set-Cookie',`energy-session=${token}; HttpOnly; SameSite=Strict; Path=/${deployment.deployed?'; Secure':''}`);
       }
       res.writeHead(200,{'Content-Type':pathname==='/'?'text/html; charset=utf-8':pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store'});return res.end(body);

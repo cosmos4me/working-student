@@ -25,10 +25,9 @@
   function refresh(mode){
     const s=states[mode];const error=validate(mode,s.files??[]),busy=s.uploading||s.submitting||['queued','running'].includes(s.job?.status);
     q(mode,'run').disabled=!!busy||!!error||s.uploads?.length!==(mode==='ebvs'?1:6);
-    q(mode,'hint').textContent=s.unpacking?'ZIP 안의 파일 6개와 연월을 확인하고 있습니다.':s.uploading?`파일을 확인하고 있습니다. ${s.uploads?.length??0}/${s.files.length}개`:s.uploadError??error??'선택한 파일로 CSV ZIP을 만들 준비가 됐습니다.';
+    q(mode,'hint').textContent=s.unpacking?'ZIP 확인 중':s.uploading?`파일 확인 중 ${s.uploads?.length??0}/${s.files.length}개`:s.uploadError??error??'실행할 수 있습니다.';
     q(mode,'selected').innerHTML=(s.archiveName?`<li><strong>ZIP: ${esc(s.archiveName)} → 원본 6개 확인</strong></li>`:'')+(s.files??[]).map(f=>`<li>${icon('file')}<span>${esc(f.name)}<small>${(f.size/1024).toFixed(0)} KB</small></span></li>`).join('');
     let options;try{options=settings(mode);}catch{}
-    q(mode,'setting-note').textContent=options?(mode==='bems'?`대상: ${options.buildings.join('·')}동 · 동별 2개, 총 6개 파일`:`이름표: 장비 ${Object.keys(options.nameMap).length}개 · 지역 ${Object.keys(options.regionMap).length}개 / 지역 합계 제외: ${options.excludedCodes.join(', ')||'없음'}`):'처리 설정을 확인하세요.';
     if(mode==='bems')q(mode,'expected').innerHTML=options?expected(mode).map(name=>`<li>${esc(name)}.xls</li>`).join(''):'';
   }
   async function removeUploads(list){await Promise.allSettled((list??[]).map(a=>api(`/api/uploads/${a.id}`,undefined,'DELETE')));}
@@ -78,7 +77,8 @@
     const r=job.report;q(mode,'result').classList.remove('hidden');q(mode,'result-title').textContent=`${job.year}년 ${job.month}월 ${label[mode]} 결과`;
     q(mode,'metrics').innerHTML=[['입력 데이터',`${num(r.inputRows)}행`],[mode==='ebvs'?'장비 수':'건물 수',`${r.deviceCount??r.buildingCount}개`],['생성 CSV',`${r.fileCount}개`]].map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('');
     const used=r.settings;const applied=used?(mode==='bems'?`적용 동번호: ${used.buildings.join(', ')}`:`적용 이름표: ${Object.entries(used.nameMap).map(([k,v])=>`${k}=${v}`).join(', ')} / 지역: ${Object.entries(used.regionMap).map(([k,v])=>`${k}=${v}`).join(', ')}`):'';
-    q(mode,'notes').replaceChildren(...[...r.notes,`데이터 기간: ${r.firstDate} ~ ${r.lastDate}`,applied,...r.warnings].filter(Boolean).map(text=>Object.assign(document.createElement('p'),{textContent:text})));
+    q(mode,'applied').textContent=applied;
+    q(mode,'notes').replaceChildren(...[`기간: ${r.firstDate} ~ ${r.lastDate}`,...r.warnings].filter(Boolean).map(text=>Object.assign(document.createElement('p'),{textContent:text})));
     q(mode,'outputs').innerHTML=r.files.map(f=>`<tr><td>${esc(f.path)}</td><td>${f.rows}행</td><td>${f.hours}개</td></tr>`).join('');
     q(mode,'download').textContent='CSV ZIP 다운로드';q(mode,'download').href=job.files[0].url;q(mode,'zip-name').textContent=job.files[0].name;
   }
