@@ -1,9 +1,17 @@
 # Track application source only. Monthly workbooks and local work folders stay local.
 /*
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/package.json
+!/package-lock.json
+!/.github/
 !/requirements.txt
+!/Dockerfile
+!/.dockerignore
+!/vercel.json
+!/render.yaml
+!/deployment/
 !/공시자료 웹/
 !/공시자료 정리 코드/
 !/데이터 정리 코드/
@@ -18,6 +26,7 @@
 **/outputs/
 **/uploads/
 **/backups/
+**/.vercel/
 **/.env
 **/.env.*
 *.py[cod]

@@ -4,11 +4,28 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import {existsSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 
 export const appRoot=path.dirname(fileURLToPath(import.meta.url));
 export const workspace=path.dirname(appRoot);
 const scripts=path.join(workspace,'공시자료 정리 코드');
-export const python=process.env.ENERGY_PYTHON ?? path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe');
+const bundledPython=path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe');
+function resolvePython(){
+  if(process.env.ENERGY_PYTHON)return process.env.ENERGY_PYTHON;
+  if(existsSync(bundledPython))return bundledPython;
+  for(const command of ['python3','python'])try{return execFileSync(command,['-c','import sys; print(sys.executable)'],{encoding:'utf8',windowsHide:true,timeout:5000}).trim();}catch{}
+  return 'python3';
+}
+export const python=resolvePython();
+export const spreadsheetEngine=process.env.ENERGY_SPREADSHEET_ENGINE??(existsSync(path.join(workspace,'node_modules/@oai/artifact-tool'))?'artifact':'portable');
+if(!['artifact','portable'].includes(spreadsheetEngine))throw Error('Unsupported spreadsheet engine');
+function spreadsheet(action,...args){
+  if(spreadsheetEngine==='portable')return [python,[path.join(appRoot,'server_spreadsheets.py'),action,...args]];
+  if(action==='electricity')return [process.execPath,[path.join(scripts,'write_electricity_summary.mjs'),...args]];
+  if(action==='review')return [process.execPath,[path.join(appRoot,'report.mjs'),...args]];
+  return [process.execPath,[path.join(scripts,'verify_gas_sfims.mjs'),...args,...(action==='gas-after'?['--after']:[])]];
+}
 export const hash=async file=>createHash('sha256').update(await fs.readFile(file)).digest('hex');
 export function validateInput(input) {
   if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('요청 형식이 올바르지 않습니다.');
@@ -69,19 +86,19 @@ export async function plan(job,progress) {
     await bridge('manual',c,job,progress);
     const args=['--source',c.inputs.gas,'--distribution',c.inputs.sfims,'--integrated',c.outputMaster,'--year',String(c.year),'--source-month',String(c.sourceMonth),'--month',String(c.month),'--workdir',c.work];
     await step(job,progress,'동별 합산 · SFIMS 분배 · 전월 재현',24,python,py('gas_sfims_pipeline.py',...args));
-    await step(job,progress,'독립 계산 엔진과 438개 결과 대조',52,process.execPath,[path.join(scripts,'verify_gas_sfims.mjs'),c.work]);
+    await step(job,progress,'독립 계산 엔진과 SFIMS 결과 대조',52,...spreadsheet('gas',c.work));
   } else {
     const prep=['--csv-input',c.inputs.csv,'--reference-input',c.inputs.summary,'--boundary-input',c.inputs.boundary,'--year',String(c.year),'--month',String(c.month),'--json-output',c.calculation,'--xls-deps',path.join(workspace,'pydeps')];
     await step(job,progress,'해당 월 CSV · 조직경계 원본 계산',20,python,py('prepare_electricity_month.py',...prep));
     await bridge('manual',c,job,progress);
-    await step(job,progress,'당월 전력사용량정리 작성',40,process.execPath,[path.join(scripts,'write_electricity_summary.mjs'),c.inputs.summary,c.calculation,c.summaryOutput]);
+    await step(job,progress,'당월 전력사용량정리 작성',40,...spreadsheet('electricity',c.inputs.summary,c.calculation,c.summaryOutput));
     await step(job,progress,'J열 219개 · 원본합계 · 양식 보존 검증',58,python,py('verify_electricity_summary.py',c.inputs.summary,c.calculation,c.summaryOutput));
     const args=[c.summaryOutput,c.outputMaster,'--year',String(c.year),'--month',String(c.month),'--boundary-input',c.inputs.boundary,'--xls-deps',path.join(workspace,'pydeps')];
     await step(job,progress,'연건 228~233행 포함 통합 연결 검토',68,python,py('apply_electricity_month_xml.py',...args));
   }
   await step(job,progress,'전년 동기 · 전월 누락과 증감률 분석',78,python,[path.join(appRoot,'bridge.py'),'review',c.configPath]);
   job.report=JSON.parse(await fs.readFile(path.join(c.work,'review.json'),'utf8'));
-  if(!c.skipReview)await step(job,progress,'검토용 엑셀 생성',88,process.execPath,[path.join(appRoot,'report.mjs'),c.work]);
+  if(!c.skipReview)await step(job,progress,'검토용 엑셀 생성',88,...spreadsheet('review',c.work));
   job.readyHashes={master:await hash(c.outputMaster)};
   if(c.summaryOutput)job.readyHashes.summary=await hash(c.summaryOutput);
   job.step='계산 완료 · 검토 후 결과를 생성하세요';job.progress=100;
@@ -93,7 +110,7 @@ export async function apply(job,progress) {
   if(c.summaryOutput && await hash(c.summaryOutput)!==job.readyHashes.summary)throw new Error('검토 이후 전력사용량정리 파일이 변경됐습니다.');
   if(c.mode==='gas') {
     await step(job,progress,'검증한 SFIMS 결과를 지정 월에 반영',30,python,py('gas_sfims_pipeline.py','--source',c.inputs.gas,'--distribution',c.inputs.sfims,'--integrated',c.outputMaster,'--year',String(c.year),'--source-month',String(c.sourceMonth),'--month',String(c.month),'--workdir',c.work,'--apply'));
-    await step(job,progress,'저장된 가스 시트 값 재확인',65,process.execPath,[path.join(scripts,'verify_gas_sfims.mjs'),c.work,'--after']);
+    await step(job,progress,'저장된 가스 시트 값 재확인',65,...spreadsheet('gas-after',c.work));
   } else {
     await step(job,progress,'전기 해당 월과 연건 구간 반영',45,python,py('apply_electricity_month_xml.py',c.summaryOutput,c.outputMaster,'--year',String(c.year),'--month',String(c.month),'--boundary-input',c.inputs.boundary,'--xls-deps',path.join(workspace,'pydeps'),'--apply'));
   }
@@ -145,7 +162,7 @@ async function planBoth(job,progress){
     layout:{valid:true,gas:gas.report.layout,electricity:electricity.report.layout},
     pending:[...gas.report.pending.map(r=>({...r,energy:'gas'})),...electricity.report.pending.map(r=>({...r,energy:'electricity'}))]};
   await fs.writeFile(path.join(c.work,'review.json'),JSON.stringify(job.report,null,2));
-  await step(job,progress,'가스와 전기 검토 엑셀 생성',96,process.execPath,[path.join(appRoot,'report.mjs'),c.work]);
+  await step(job,progress,'가스와 전기 검토 엑셀 생성',96,...spreadsheet('review',c.work));
   job.readyHashes={master:await hash(c.outputMaster),summary:await hash(c.summaryOutput),gasStage:await hash(gas.config.outputMaster)};
   job.step='가스와 전기 계산 완료 · 함께 검토해주세요';job.progress=100;
 }

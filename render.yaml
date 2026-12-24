@@ -1,0 +1,28 @@
+# Requires a paid compute plan and persistent disk. Review costs before applying.
+services:
+  - type: web
+    name: working-student-api
+    runtime: docker
+    repo: https://github.com/cosmos4me/working-student
+    branch: main
+    plan: 1c-2g
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    numInstances: 1
+    envVars:
+      - key: ENERGY_DEPLOYED
+        value: "1"
+      - key: ENERGY_SPREADSHEET_ENGINE
+        value: portable
+      - key: ENERGY_APP_DATA
+        value: /var/data/working-student
+      - key: ENERGY_ACCESS_PASSWORD
+        sync: false
+      - key: ENERGY_ORIGIN_SECRET
+        generateValue: true
+    disk:
+      name: working-student-data
+      mountPath: /var/data
+      sizeGB: 5

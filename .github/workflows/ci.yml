@@ -1,0 +1,52 @@
+name: Test and build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ENERGY_SPREADSHEET_ENGINE: portable
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install runtime dependencies
+        run: |
+          npm ci --ignore-scripts
+          python -m pip install -r requirements.txt
+          echo "ENERGY_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+      - run: npm run test:unit
+      - run: npm run test:deployment
+      - run: npm run test:series
+      - run: python -B -m unittest discover -s '공시자료 웹' -p 'test_*.py'
+      - run: python -B '공시자료 정리 코드/test_gas_sfims_pipeline.py'
+      - name: Build Linux calculation server
+        run: docker build -t working-student:test .
+      - name: Check container startup and access protection
+        run: |
+          docker run -d --name working-student-ci -p 127.0.0.1:18765:10000 \
+            -e ENERGY_ACCESS_PASSWORD=ci-only-access-password-not-for-production \
+            -e ENERGY_ORIGIN_SECRET=ci-only-origin-secret-not-for-production \
+            working-student:test
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:18765/api/health; then break; fi
+            sleep 1
+          done
+          curl --fail http://127.0.0.1:18765/api/health
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18765/)" = "404"
+      - name: Container logs
+        if: always()
+        run: docker logs working-student-ci 2>/dev/null || true

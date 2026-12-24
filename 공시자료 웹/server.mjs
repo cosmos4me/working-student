@@ -2,17 +2,18 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
-import { appRoot, workspace, python, hash, validateInput, locatePeriod, verifyFinalFiles, plan, apply } from './engine.mjs';
+import { appRoot, workspace, python, spreadsheetEngine, hash, validateInput, locatePeriod, verifyFinalFiles, plan, apply } from './engine.mjs';
 import {preserveBaseline} from './baseline_files.mjs';
 import {InputFiles} from './input_files.mjs';
 import {allowedFormats,detectInputFormat} from './input_formats.mjs';
 import {seriesRoutes} from './time_series_jobs.mjs';
+import {deploymentConfig,accessControl} from './deployment_security.mjs';
+
+const deployment=deploymentConfig();const access=accessControl(deployment);
 
 const data=path.resolve(process.env.ENERGY_APP_DATA??path.join(appRoot,'.data'));
 await fs.mkdir(path.join(data,'uploads'),{recursive:true});await fs.mkdir(path.join(data,'jobs'),{recursive:true});
-const port=Number(process.env.ENERGY_APP_PORT??8765);
-if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('ENERGY_APP_PORT must be 1024..65535');
-const origin=`http://127.0.0.1:${port}`;
+const {port,origin}=deployment;
 const token=randomBytes(32).toString('hex');
 const statePath=path.join(data,'state.json');
 let state;
@@ -33,6 +34,7 @@ function error(message,status=400){return Object.assign(new Error(message),{stat
 const safeName=name=>path.basename(String(name).replaceAll('\\','/')).replace(/[\x00-\x1f<>:"/\\|?*]/g,'_').slice(0,180);
 const idFor=file=>createHash('sha256').update(file).digest('hex').slice(0,24);
 for(const directory of ['가스','전기']) {
+  if(deployment.deployed)continue;
   const dir=path.join(workspace,directory);
   for(const entry of await fs.readdir(dir,{withFileTypes:true}).catch(()=>[])) {
     if(!entry.isFile()||entry.name.startsWith('~$')||!entry.name.endsWith('.xlsx'))continue;
@@ -101,20 +103,37 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   try {
-    if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host))throw error('로컬 주소로만 접속할 수 있습니다.',403);
-    if(req.headers.origin && req.headers.origin!==origin)throw error('다른 웹사이트에서 보낸 요청은 허용하지 않습니다.',403);
     const url=new URL(req.url,origin);const pathname=url.pathname;
     if(req.method==='GET'&&pathname==='/api/health')return json(res,200,{app:'energy-disclosure-local',ready:true});
+    access.request(req);
+    if(req.method==='POST'&&pathname==='/api/login'){
+      const input=await readJson(req);res.setHeader('Set-Cookie',access.login(req,input.password));return json(res,200,{authenticated:true});
+    }
+    if(req.method==='POST'&&pathname==='/api/logout'){
+      if(!access.loggedIn(req))throw error('로그인이 필요합니다.',401);auth(req);res.setHeader('Set-Cookie',access.logout(req));return json(res,200,{loggedOut:true});
+    }
+    const loginFile={'/login':'login.html','/login.js':'login.js','/login.css':'login.css'}[pathname];
+    if(req.method==='GET'&&loginFile){
+      const bytes=await fs.readFile(path.join(appRoot,'public',loginFile));res.writeHead(200,{'Content-Type':loginFile.endsWith('.html')?'text/html; charset=utf-8':loginFile.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store'});return res.end(bytes);
+    }
+    if(!access.loggedIn(req)){
+      if(req.method==='GET'&&!pathname.startsWith('/api/')){res.writeHead(302,{'Location':'/login','Cache-Control':'no-store'});return res.end();}
+      throw Object.assign(error('로그인이 필요합니다. 화면을 새로고침하세요.',401),{loginRequired:true});
+    }
     const staticFile={'/':'index.html','/app.js':'app.js','/styles.css':'styles.css','/series_settings.js':'series_settings.js','/time_series.js':'time_series.js'}[pathname];
     if(req.method==='GET'&&staticFile) {
       let body=await fs.readFile(path.join(appRoot,'public',staticFile));
-      if(pathname==='/'){body=Buffer.from(body.toString('utf8').replace('__LOCAL_TOKEN__',token));res.setHeader('Set-Cookie',`energy-session=${token}; HttpOnly; SameSite=Strict; Path=/`);}
+      if(pathname==='/'){
+        let html=body.toString('utf8').replace('__LOCAL_TOKEN__',token);
+        if(deployment.deployed)html=html.replaceAll('내 PC 전용','접근 보호').replaceAll('파일은 외부 서버로 전송되지 않습니다.','파일은 계산 서버에서 처리됩니다.').replaceAll('127.0.0.1 · 로컬 실행','로그인한 작업 공간').replaceAll('로컬 워크스페이스','온라인 작업 공간').replaceAll('로컬 작업 공간','온라인 작업 공간').replace('class="nav hidden" id="logout"','class="nav" id="logout"');
+        body=Buffer.from(html);res.setHeader('Set-Cookie',`energy-session=${token}; HttpOnly; SameSite=Strict; Path=/${deployment.deployed?'; Secure':''}`);
+      }
       res.writeHead(200,{'Content-Type':pathname==='/'?'text/html; charset=utf-8':pathname.endsWith('.js')?'application/javascript; charset=utf-8':'text/css; charset=utf-8','Cache-Control':'no-store'});return res.end(body);
     }
     if(!pathname.startsWith('/api/'))throw error('페이지를 찾을 수 없습니다.',404);
     auth(req);
     if(await handleSeries(req,res,url))return;
-    if(req.method==='GET'&&pathname==='/api/bootstrap'){const current=inputsStore.current();return json(res,200,{...current,assets:await Promise.all(current.assets.map(async a=>({...publicAsset(a),available:await exists(a.path)}))),year:2026,month:11,runtime:{python:await exists(python),artifact:await exists(path.join(workspace,'node_modules/@oai/artifact-tool'))}});}
+    if(req.method==='GET'&&pathname==='/api/bootstrap'){const current=inputsStore.current();return json(res,200,{...current,assets:await Promise.all(current.assets.map(async a=>({...publicAsset(a),available:await exists(a.path)}))),year:2026,month:11,deployed:deployment.deployed,runtime:{python:await exists(python),engine:spreadsheetEngine,artifact:spreadsheetEngine==='portable'||await exists(path.join(workspace,'node_modules/@oai/artifact-tool'))}});}
     if(req.method==='GET'&&pathname==='/api/layout') {
       let period;try{period=validateInput({mode:url.searchParams.get('mode'),year:url.searchParams.get('year'),month:url.searchParams.get('month')});}catch(e){throw error(e.message);}
       const lease=await inputsStore.acquire(url.searchParams.get('master'),'master');
@@ -195,8 +214,8 @@ const server=http.createServer(async(req,res)=>{
       }
     }
     throw error('요청을 찾을 수 없습니다.',404);
-  }catch(e){if(!res.headersSent)json(res,e.status??500,{error:e.message??'처리 중 오류가 발생했습니다.'});else res.end();}
+  }catch(e){if(!res.headersSent)json(res,e.status??500,{error:e.message??'처리 중 오류가 발생했습니다.',...(e.loginRequired?{loginRequired:true}:{})});else res.end();}
 });
-server.requestTimeout=30000;
-server.listen(port,'127.0.0.1',()=>console.log(`Local: ${origin}`));
+server.requestTimeout=deployment.deployed?120000:30000;
+server.listen(port,deployment.bind,()=>console.log(deployment.deployed?`Server: ${deployment.bind}:${port}`:`Local: ${origin}`));
 server.on('error',e=>{console.error(e.message);process.exitCode=1});

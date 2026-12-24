@@ -14,6 +14,7 @@ async function api(url,body,method=body===undefined?'GET':'POST'){
   const options={method,headers:{'X-Local-Token':token}};
   if(body!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
   const response=await fetch(url,options);const value=await response.json();
+  if(response.status===401&&value.loginRequired){window.location.assign('/login');throw new Error('다시 로그인하세요.');}
   if(!response.ok)throw Object.assign(new Error(value.error??'요청에 실패했습니다.'),{status:response.status});return value;
 }
 async function refreshLayout(key,master,mode,year,month){
@@ -51,7 +52,7 @@ function updateContext(){
   $('#form-hint').textContent=S.loading.size?'파일을 복사하고 있습니다.':!master?'최신 통합시트를 이번 작업에 새로 업로드하세요.':unsaved?'선택한 양식을 저장해주세요.':!baseReady?'계산 양식을 먼저 설정해주세요.':S.layout?.error?S.layout.error:!S.layout?'연도·월 헤더에서 반영 위치를 확인하고 있습니다.':S.layout.projected?`${S.year}년 영역을 기존 양식으로 확장합니다. ${layoutLabel(S.layout)}에 반영할 원본을 선택하세요.`:ready?`${S.year}년 ${m}월 · ${layoutLabel(S.layout)}에 반영할 준비가 됐습니다.`:'처리할 항목의 원본 파일을 모두 선택해주세요.';
   $('#baseline-name').textContent=S.uploads.master?.name??S.job?.inputMasterName??'매번 최신 파일을 선택하세요';
   for(const kind of ['sfims','summary']){const a=S.boot?.assets.find(a=>a.id===S.boot.defaults[kind]);$(`#current-${kind}`).textContent=a?.available===false?'다시 등록 필요':a?.name??'등록 필요';}
-  if(S.boot&&(!S.boot.runtime.python||!S.boot.runtime.artifact))$('#form-hint').textContent='실행 환경이 없습니다. 시작 안내에서 Python·Node 번들 경로를 확인해주세요.';
+  if(S.boot&&(!S.boot.runtime.python||!S.boot.runtime.artifact))$('#form-hint').textContent='계산 실행 환경이 준비되지 않았습니다. 실행 안내를 확인해주세요.';
 }
 function clearManual(){for(const input of document.querySelectorAll('.manual-grid input'))input.value='';}
 function mode(value){S.mode=value;for(const b of document.querySelectorAll('[data-mode]')){const active=b.dataset.mode===value;b.classList.toggle('active',active);b.setAttribute('aria-selected',String(active));}$('#gas-fields').classList.toggle('hidden',value==='electricity');$('#electricity-fields').classList.toggle('hidden',value==='gas');invalidate();}
@@ -105,6 +106,7 @@ async function settings(){
   for(const input of document.querySelectorAll('[data-setting-upload]'))input.addEventListener('change',async()=>{try{if(await upload(input.dataset.settingUpload,input.files[0]))toast('양식 저장을 누르면 현재 파일을 교체합니다.');}catch(e){toast(e.message);}});
   $('#settings-dialog').showModal();
 }
+$('#logout').addEventListener('click',async()=>{try{await api('/api/logout',{});window.location.assign('/login');}catch(e){toast(e.message);}});
 $('#open-settings').addEventListener('click',settings);$('#edit-baseline').addEventListener('click',settings);
 $('#replace-sfims').addEventListener('click',settings);$('#replace-summary').addEventListener('click',settings);
 async function saveSettings(){

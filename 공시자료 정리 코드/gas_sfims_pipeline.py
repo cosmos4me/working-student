@@ -245,7 +245,7 @@ def write_preview_projection(path, sheet, output):
 def apply_plan(args, report, sheet):
     workdir = Path(args.workdir)
     artifact_check = json.loads((workdir / 'artifact_check.json').read_text(encoding='utf-8'))
-    assert artifact_check['validated'] == len(report['build']) and artifact_check['source_total'] == report['source_total'], 'Artifact calculation not verified'
+    assert artifact_check['validated'] == len(report['build']) and artifact_check['source_total'] == report['source_total'], 'Independent calculation not verified'
     assert artifact_check.get('fingerprint') == report['fingerprint'], 'Inputs changed after verification; run planning/calculation again'
     changes = report['changes']
     found = set()

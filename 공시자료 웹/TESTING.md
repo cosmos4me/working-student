@@ -4,6 +4,8 @@
 
 EVS·BEMS의 노트북 원본 셀 대조·화면 상태·격리 HTTP/ZIP 검증은 [EVS·BEMS 안내](EBVS_BEMS.md#검증)에 설명되어 있습니다.
 
+온라인 배포 검증은 `test_deployment.mjs`(접속 보호·Vercel 프록시 설정·재시작 후 다운로드), `test_server_spreadsheets.py`(서버용 수식 엔진·보고서 수식 캐시·저장 범위), `test_portable_actual.mjs`(선택 실행: 실제 11월 가스·전기·통합 결과)를 사용합니다. GitHub Actions는 실제 업무 원본 없이 테스트하고 Docker 이미지를 Linux에서 빌드·기동합니다.
+
 | 흐름 | 검증하는 동작 | 테스트 |
 | --- | --- | --- |
 | 파일을 바꾸거나 잘못 선택 | 이전 선택 제거, 마지막 선택만 적용 | `test_frontend.mjs` |

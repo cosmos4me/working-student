@@ -1,6 +1,6 @@
 # working-student
 
-근로 업무용 로컬 웹: 가스·전기 공시자료 작성과 EVS·BEMS 데이터 정리를 각각 실행합니다.
+근로 업무용 웹: 가스·전기 공시자료 작성과 EVS·BEMS 데이터 정리를 각각 실행합니다. PC 실행과 Vercel·Docker 서버 배포를 지원합니다.
 
 | 작업 | 입력 | 출력 |
 | --- | --- | --- |
@@ -8,7 +8,7 @@
 | EVS | 사용량 원본 1개 | 장비별·지역별 시간 사용량 CSV ZIP |
 | BEMS | 동별 원본 6개 또는 ZIP 1개 | 건물별·항목별·월별 CSV ZIP |
 
-공시자료와 별도 데이터 정리 작업은 메뉴·입력·기록을 구분합니다. 웹 서버는 `127.0.0.1:8765`에서 실행합니다.
+공시자료와 별도 데이터 정리 작업은 메뉴·입력·기록을 구분합니다. 기본 PC 모드는 `127.0.0.1:8765`에서 실행합니다. 온라인 배포는 [배포 안내](deployment/README.md)를 참고하세요.
 
 ## 실행
 
@@ -22,13 +22,15 @@ $env:ENERGY_PYTHON = (Get-Command python).Source
 npm start
 ```
 
-가스·전기 공시 계산에는 별도 제공되는 `@oai/artifact-tool`이 `node_modules`에 필요합니다. 해당 실행 의존성은 이 저장소에 포함하지 않으며, 위 Python 패키지 설치만으로 준비되지 않습니다. EVS·BEMS 계산은 해당 도구를 사용하지 않습니다. 공시 작업에는 사용자가 가진 SFIMS·전력사용량정리 양식도 등록해야 합니다.
+공시 계산은 공개 Python 패키지 `formulas`를 사용하는 서버용 엔진으로 실행할 수 있습니다. 기존 PC에 `@oai/artifact-tool`이 있으면 기존 엔진을 기본으로 유지하며, 서버용 엔진을 선택하려면 `ENERGY_SPREADSHEET_ENGINE=portable`로 설정합니다. Docker 이미지는 서버용 엔진을 사용합니다. 공시 작업에는 사용자가 가진 SFIMS·전력사용량정리 양식을 등록해야 합니다. PC 원본 자료나 등록 양식은 클라우드로 자동 전송하지 않습니다.
 
 ## 코드 구성
 
 - `공시자료 웹/`: 로컬 서버, 화면, 업로드·기록 관리, 테스트.
 - `공시자료 정리 코드/`: 가스 SFIMS 분배 및 전기 계산·검증·당월 반영.
 - `데이터 정리 코드/`: EVS·BEMS 계산과 BEMS ZIP 입력 검사.
+- `deployment/`, `Dockerfile`, `render.yaml`, `vercel.json`: 서버 실행·Vercel 연결·배포 안내.
+- `.github/workflows/ci.yml`: Linux 회귀 테스트와 Docker 빌드·기동 검사.
 
 자세한 절차는 [공시자료 웹 안내](공시자료%20웹/README.md), [공시자료 계산 안내](공시자료%20정리%20코드/README.md), [EVS·BEMS 안내](공시자료%20웹/EBVS_BEMS.md)를 참고하세요.
 
@@ -43,8 +45,9 @@ npm start
 ```powershell
 npm run test:unit
 npm run test:series
+npm run test:deployment
 python -B '공시자료 웹/test_time_series.py'
 python -B '공시자료 웹/test_bems_archive.py'
 ```
 
-`test:series`는 `ENERGY_PYTHON`으로 지정한 Python으로 별도 시험 서버를 실행하고, 시험 자료로 업로드부터 ZIP 다운로드까지 확인합니다. 원본 노트북이 로컬에 있으면 그 코드를, 없으면 실행 출력이 없는 대조용 노트북을 사용해 EVS·BEMS 결과를 비교합니다. 실제 공시자료를 사용하는 통합 검증에는 개인 작업 PC의 원본·기준 양식과 계산 의존성이 필요합니다.
+`test:series`는 `ENERGY_PYTHON`으로 지정한 Python으로 별도 시험 서버를 실행하고, 시험 자료로 업로드부터 ZIP 다운로드까지 확인합니다. `test:deployment`는 로그인·프록시 보호·로그아웃·재시작 후 다운로드를 확인합니다. 원본 노트북이 로컬에 있으면 그 코드를, 없으면 실행 출력이 없는 대조용 노트북을 사용해 EVS·BEMS 결과를 비교합니다. 실제 공시자료를 사용하는 통합 검증은 `ENERGY_RUN_ACTUAL=1`과 `ENERGY_SPREADSHEET_ENGINE=portable`을 지정해 `공시자료 웹/test_portable_actual.mjs`를 실행하며, 개인 작업 PC의 원본·기준 양식이 필요합니다.

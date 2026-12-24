@@ -20,8 +20,8 @@ changes.update({f'F{r}':v for r,v in enumerate(data['facility_values'],3)})
 changes.update({f'J{r}':v for r,v in enumerate(data['j_values'],3)})
 changes.update(C245=data['raw_total'],F14=data['facility_total'],J222=data['disclosure_total'])
 
-# Artifact Tool authored and rendered these values. Preserve the original OOXML
-# package and all unrelated tabs/styles while inserting its verified cell results.
+# The calculation pipeline authored these values. Preserve the original OOXML
+# package and all unrelated tabs/styles while inserting verified cell results.
 with ZipFile(reference) as z:
     metadata=E.fromstring(z.read('xl/workbook.xml'))
     rels=E.fromstring(z.read('xl/_rels/workbook.xml.rels'))

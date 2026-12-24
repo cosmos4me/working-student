@@ -1,0 +1,21 @@
+**
+!requirements.txt
+!공시자료 웹/
+!공시자료 웹/**
+!공시자료 정리 코드/
+!공시자료 정리 코드/**
+!데이터 정리 코드/
+!데이터 정리 코드/**
+!deployment/
+!deployment/container-entrypoint.sh
+**/.data/**
+**/__pycache__/**
+**/node_modules/**
+**/outputs/**
+**/*.xlsx
+**/*.xls
+**/*.csv
+**/*.tsv
+**/*.zip
+**/.env*
+**/*.log
