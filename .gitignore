@@ -10,8 +10,8 @@
 !/Dockerfile
 !/.dockerignore
 !/vercel.json
-!/render.yaml
 !/deployment/
+!/browser/
 !/공시자료 웹/
 !/공시자료 정리 코드/
 !/데이터 정리 코드/

@@ -5,6 +5,7 @@
   "description": "Local gas/electricity disclosure and EVS/BEMS data processing tools",
   "scripts": {
     "build": "node deployment/build-vercel.mjs",
+    "test:browser": "node --test browser/client.test.mjs",
     "start": "node \"공시자료 웹/server.mjs\"",
     "test:unit": "node --test \"공시자료 웹/test_frontend.mjs\" \"공시자료 웹/test_series_frontend.mjs\" \"공시자료 웹/test_input_formats.mjs\" \"공시자료 웹/test_input_files.mjs\" \"공시자료 웹/test_baselines.mjs\"",
     "test:series": "node --test \"공시자료 웹/test_series_http.mjs\"",

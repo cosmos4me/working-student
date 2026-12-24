@@ -1,6 +1,13 @@
 # 테스트
 
-Python 패키지는 루트 `requirements.txt`를 사용합니다.
+무료 웹 배포의 기본 확인:
+
+```powershell
+npm run test:browser
+npm run build
+```
+
+PC 계산 서버의 추가 확인은 필요할 때만 실행합니다. Python 패키지는 루트 `requirements.txt`를 사용합니다.
 
 ```powershell
 npm run test:unit
@@ -26,4 +33,4 @@ $env:ENERGY_RUN_ACTUAL = '1'
 node --test '공시자료 웹/test_portable_actual.mjs'
 ```
 
-GitHub Actions는 업무 원본 없이 테스트와 Linux Docker 빌드·기동 검사를 실행합니다.
+GitHub Actions는 업무 원본 없이 브라우저 파일 처리·다운로드 확인과 정적 빌드만 실행합니다.
