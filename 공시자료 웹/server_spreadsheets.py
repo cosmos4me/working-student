@@ -10,6 +10,7 @@ import math
 import re
 import runpy
 import sys
+from functools import lru_cache
 from pathlib import Path
 from zipfile import ZipFile
 import xml.etree.ElementTree as ET
@@ -26,8 +27,13 @@ sys.path.insert(0,str(ROOT/'공시자료 정리 코드'))
 from gas_sfims_pipeline import read_sheet
 
 
+@lru_cache(maxsize=512)
+def compiled_formula(expression):
+    return formulas.Parser().ast(expression)[1].compile()
+
+
 def excel_value(expression,values):
-    function=formulas.Parser().ast(expression)[1].compile()
+    function=compiled_formula(expression)
     def argument(address):
         if not re.fullmatch(r'\$?[A-Z]+\$?\d+(?::\$?[A-Z]+\$?\d+)?',address):raise ValueError('Unsupported formula reference: '+address)
         low_col,low_row,high_col,high_row=range_boundaries(address.replace('$',''))
@@ -88,15 +94,19 @@ def write_review(work):
             sheet.append([item['campus'],item['code'].replace('_','-'),item['name'],item['previous'],item['current'],None,item['previousYear'],None,item['status'],item['row']])
             for col,base,key in [('F','D','monthlyRate'),('H','G','yearlyRate')]:
                 expression='="n.a."' if item['rateUnavailable'] else f'=IF(OR({base}{r}="",{base}{r}=0,E{r}=""),"n.a.",(E{r}-{base}{r})/{base}{r})'
-                values={f'{base}{r}':item['previous'] if base=='D' else item['previousYear'],f'E{r}':item['current']}
-                actual=excel_value(expression,{k:('' if v is None else v) for k,v in values.items()});expected=item[key]
+                # The saved formula still refers to its own row. Evaluate the
+                # same expression at fixed addresses so its compiled form is reused.
+                check='="n.a."' if item['rateUnavailable'] else '=IF(OR(A1="",A1=0,B1=""),"n.a.",(B1-A1)/A1)'
+                values={'A1':item['previous'] if base=='D' else item['previousYear'],'B1':item['current']}
+                actual=excel_value(check,{k:('' if v is None else v) for k,v in values.items()});expected=item[key]
                 if expected is None:
                     if actual!='n.a.':raise ValueError('Review rate should be unavailable')
                 else:close(actual,expected,f'{name}!{col}{r}')
                 sheet[f'{col}{r}']=expression;cache[f'{col}{r}']=actual
         last=len(rows)+1
+        body_font=Font(name='Arial',size=10);body_alignment=Alignment(vertical='center')
         for row in sheet:
-            for cell in row:cell.font=Font(name='Arial',size=10);cell.alignment=Alignment(vertical='center')
+            for cell in row:cell.font=body_font;cell.alignment=body_alignment
         for cell in sheet[1]:cell.font=Font(name='Arial',size=10,bold=True);cell.fill=PatternFill('solid',fgColor='F2F2F2');cell.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
         for col,width in {'A':10,'B':14,'C':37,'D':19,'E':19,'F':17,'G':23,'H':20,'I':28,'J':14}.items():sheet.column_dimensions[col].width=width
         sheet.row_dimensions[1].height=32
@@ -111,14 +121,17 @@ def write_review(work):
         parts={}
         for index,(_,name,_) in enumerate(reviews,1):
             part=f'xl/worksheets/sheet{index}.xml';xml=z.read(part).decode('utf-8')
-            for address,value in caches[name].items():
-                def replace(match):
-                    raw=match.group();raw=re.sub(r'\s+t="[^"]*"','',raw)
-                    if isinstance(value,str):raw=raw.replace('>',' t="str">',1);encoded=escape(value)
-                    else:encoded=format(float(value),'.16g')
-                    return re.sub(r'<v\s*/>|<v>.*?</v>',f'<v>{encoded}</v>',raw)
-                xml,count=re.subn(r'<c\b[^>]*\br="'+address+r'"[^>]*>.*?</c>',replace,xml,flags=re.S)
-                if count!=1:raise ValueError('Missing review formula cell: '+address)
+            found=set();cache=caches[name]
+            def replace(match):
+                address=match[1]
+                if address not in cache:return match.group()
+                if address in found:raise ValueError('Duplicate review formula cell: '+address)
+                found.add(address);value=cache[address];raw=re.sub(r'\s+t="[^"]*"','',match.group())
+                if isinstance(value,str):raw=raw.replace('>',' t="str">',1);encoded=escape(value)
+                else:encoded=format(float(value),'.16g')
+                return re.sub(r'<v\s*/>|<v>.*?</v>',f'<v>{encoded}</v>',raw)
+            xml=re.sub(r'<c\b[^>]*\br="([A-Z]+\d+)"[^>]*>.*?</c>',replace,xml,flags=re.S)
+            if found!=cache.keys():raise ValueError('Missing review formula cells: '+', '.join(cache.keys()-found))
             ET.fromstring(xml);parts[part]=xml.encode('utf-8')
         temporary=output.with_suffix('.tmp')
         with ZipFile(temporary,'w') as saved:

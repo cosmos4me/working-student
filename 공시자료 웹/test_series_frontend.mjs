@@ -60,11 +60,11 @@ test('EVS custom names and exclusions are sent with the job and duplicate names 
   h.node('#ebvs-regionMap').value='1=Test device';h.node('#ebvs-regionMap').listeners.input();assert.equal(h.node('#ebvs-run').disabled,true);assert.match(h.node('#ebvs-hint').textContent,/중복/);
 });
 test('BEMS building settings update expected names and submit all six custom sources',async()=>{
-  const h=await app();h.node('#bems-buildings').value='23, 43, 902';h.node('#bems-buildings').listeners.input();
+  const h=await app();for(const [i,value] of ['23','43','902'].entries())h.node('#bems-building'+(i+1)).value=value;h.node('#bems-building1').listeners.input();
   assert.match(h.node('#bems-expected').innerHTML,/_902_/);
   const raw=['23','43','902'].flatMap(b=>['에너지원별','용도별'].map(s=>({name:`202611_${b}_${s}.xls`,size:20})));
   await h.select('bems',raw);assert.equal(h.node('#bems-run').disabled,false);await h.start('bems');assert.deepEqual(Array.from(h.requests[0].settings.buildings),['23','43','902']);
-  h.node('#bems-buildings').value='43, 43, 75';h.node('#bems-buildings').listeners.input();assert.equal(h.node('#bems-run').disabled,true);
+  h.node('#bems-building1').value='43';h.node('#bems-building1').listeners.input();assert.equal(h.node('#bems-run').disabled,true);
 });
 test('one BEMS ZIP expands to six uploads and infers the year/month from internal names',async()=>{
   const h=await app();h.node('#bems-year').value='2027';h.node('#bems-month').value='4';let uploaded=0;

@@ -3,7 +3,7 @@
   const states={ebvs:{},bems:{}};
   const label={ebvs:'EVS',bems:'BEMS'};
   const q=(mode,id)=>document.querySelector(`#${mode}-${id}`);
-  const settingKeys={ebvs:['nameMap','regionMap','excludedCodes'],bems:['buildings']};
+  const settingKeys={ebvs:['nameMap','regionMap','excludedCodes'],bems:['building1','building2','building3']};
   function settings(mode){return SeriesSettings.fromText(mode,Object.fromEntries(settingKeys[mode].map(k=>[k,q(mode,k).value])));}
   function period(mode){return q(mode,'year').value+String(q(mode,'month').value).padStart(2,'0');}
   function expected(mode){return settings(mode).buildings.flatMap(b=>['에너지원별','용도별'].map(s=>`${period(mode)}_${b}_${s}`));}

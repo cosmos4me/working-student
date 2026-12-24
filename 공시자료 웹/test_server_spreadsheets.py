@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 from openpyxl import Workbook,load_workbook
-from server_spreadsheets import excel_value,verify_gas,write_review,write_electricity
+from server_spreadsheets import compiled_formula,excel_value,verify_gas,write_review,write_electricity
 
 
 class ServerSpreadsheetTests(unittest.TestCase):
@@ -17,6 +17,13 @@ class ServerSpreadsheetTests(unittest.TestCase):
         with self.assertRaises(ValueError):verify_gas(self.root)
     def test_formula_ranges_are_bounded(self):
         with self.assertRaises(ValueError):excel_value('=SUM(A1:A1000000)',{})
+    def test_compiled_formula_reuses_parsing_but_recalculates_values(self):
+        compiled_formula.cache_clear()
+        expression='=IF(OR(A1="",A1=0,B1=""),"n.a.",(B1-A1)/A1)'
+        for values,expected in [({'A1':10,'B1':20},1),({'A1':20,'B1':10},-.5),({'A1':0,'B1':10},'n.a.'),({'A1':'','B1':10},'n.a.'),({'A1':10,'B1':''},'n.a.')]:
+            self.assertEqual(excel_value(expression,values),expected)
+        self.assertEqual(compiled_formula.cache_info().misses,1)
+        self.assertEqual(compiled_formula.cache_info().hits,4)
     def test_review_keeps_formulas_and_cached_values_for_zero_missing_and_pending(self):
         rows=[]
         for i,(before,now,year,monthly,yearly,pending) in enumerate([(10,20,5,1,3,False),(0,1,None,None,None,False),(10,None,10,None,None,False),(10,20,5,None,None,True)]):

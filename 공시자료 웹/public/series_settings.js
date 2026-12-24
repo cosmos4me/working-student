@@ -2,13 +2,13 @@
 globalThis.SeriesSettings=(()=>{
   const names={'111':'1파워','112':'2파워','113':'3파워','114':'관악기숙사','411':'연건1','412':'연건2','413':'연건3','414':'연건4','611':'평창1','612':'평창2','811':'시흥1','812':'시흥2'};
   const regions={'1':'관악','4':'연건','6':'평창','8':'시흥'};
-  const defaultText={nameMap:Object.entries(names).map(([k,v])=>`${k}=${v}`).join('\n'),regionMap:Object.entries(regions).map(([k,v])=>`${k}=${v}`).join('\n'),excludedCodes:'114',buildings:'43, 56, 75'};
+  const defaultText={nameMap:Object.entries(names).map(([k,v])=>`${k}=${v}`).join('\n'),regionMap:Object.entries(regions).map(([k,v])=>`${k}=${v}`).join('\n'),excludedCodes:'114',building1:'43',building2:'56',building3:'75'};
   const list=text=>String(text).split(/[,\s]+/).filter(Boolean);
   function normalize(mode,input={}){
     if(!input||typeof input!=='object'||Array.isArray(input))throw Error('처리 설정 형식을 확인하세요.');
     if(mode==='bems'){
       const buildings=input.buildings??['43','56','75'];
-      if(!Array.isArray(buildings)||buildings.length!==3||new Set(buildings).size!==3||buildings.some(b=>typeof b!=='string'||!/^([1-9]\d{0,3})$/.test(b)))throw Error('BEMS 대상 동번호는 서로 다른 숫자 3개를 입력하세요. 예: 43, 56, 75');
+      if(!Array.isArray(buildings)||buildings.length!==3||new Set(buildings).size!==3||buildings.some(b=>typeof b!=='string'||!/^([1-9]\d{0,3})$/.test(b)))throw Error('BEMS 각 칸에 서로 다른 동번호를 입력하세요.');
       return {buildings:[...buildings]};
     }
     const result={};
@@ -34,6 +34,6 @@ globalThis.SeriesSettings=(()=>{
     }
     return result;
   }
-  function fromText(mode,fields){return normalize(mode,mode==='bems'?{buildings:list(fields.buildings)}:{nameMap:mapping(fields.nameMap),regionMap:mapping(fields.regionMap),excludedCodes:list(fields.excludedCodes)});}
+  function fromText(mode,fields){return normalize(mode,mode==='bems'?{buildings:['building1','building2','building3'].map(k=>String(fields[k]??'').trim())}:{nameMap:mapping(fields.nameMap),regionMap:mapping(fields.regionMap),excludedCodes:list(fields.excludedCodes)});}
   return {normalize,fromText,defaultText};
 })();
