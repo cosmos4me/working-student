@@ -10,8 +10,9 @@ export function validateSeries(body){
   if(!body||!['ebvs','bems'].includes(body.mode))throw fail('EVS 또는 BEMS 작업을 선택하세요.');
   const year=Number(body.year),month=Number(body.month);
   if(!Number.isInteger(year)||year<2015||year>2100||!Number.isInteger(month)||month<1||month>12)throw fail('기준 연월을 확인하세요.');
-  if(!Array.isArray(body.inputs)||body.inputs.length!==(body.mode==='ebvs'?1:6)||body.inputs.some(id=>typeof id!=='string')||new Set(body.inputs).size!==body.inputs.length)throw fail(body.mode==='ebvs'?'EVS 원본 파일 1개를 선택하세요.':'BEMS 원본 파일 6개를 중복 없이 선택하세요.');
   let settings;try{settings=globalThis.SeriesSettings.normalize(body.mode,body.settings);}catch(e){throw fail(e.message);}
+  const count=body.mode==='ebvs'?1:settings.buildings.length*2;
+  if(!Array.isArray(body.inputs)||body.inputs.length!==count||body.inputs.some(id=>typeof id!=='string')||new Set(body.inputs).size!==body.inputs.length)throw fail(`원본 파일 ${count}개를 중복 없이 선택하세요.`);
   return {mode:body.mode,year,month,settings,period:`${year}${String(month).padStart(2,'0')}`,ids:body.inputs};
 }
 export function checkBemsNames(names,period,selectedBuildings=buildings){

@@ -117,6 +117,19 @@ class SeriesTests(unittest.TestCase):
         config=self.config('bems',renamed);config['settings']={'buildings':['43','56','902']};report=run(config)
         self.assertEqual(report['fileCount'],15);self.assertTrue(any(f['path'].startswith('902동/') for f in report['files']));self.assertFalse(any(f['path'].startswith('75동/') for f in report['files']))
 
+    def test_extra_bems_building_preserves_original_outputs_and_totals(self):
+        paths=self.bems_files();before=run(self.config('bems',paths));extended=list(paths)
+        for source in paths[-2:]:
+            target=source.with_name(source.name.replace('_75_','_902_'));shutil.copyfile(source,target);extended.append(target)
+        config={'mode':'bems','year':2026,'month':11,'work':str(self.root/'extended'),'inputs':[{'name':p.name,'path':str(p)} for p in extended],'settings':{'buildings':['43','56','75','902']}}
+        Path(config['work']).mkdir();after=run(config)
+        self.assertEqual(after['buildingCount'],4);self.assertEqual(after['fileCount'],20)
+        self.assertEqual(after['totals'][:15],before['totals'])
+        with ZipFile(before['output']) as old,ZipFile(after['output']) as new:
+            for name in old.namelist():self.assertEqual(new.read(name),old.read(name))
+            for name in old.namelist():
+                if name.startswith('75동/'):self.assertEqual(new.read(name.replace('75동/','902동/',1)),old.read(name))
+
     def test_invalid_settings_reject_before_output(self):
         raw=self.ebvs_file();config=self.config('ebvs',[raw]);config['settings']={'nameMap':{'111':'../bad'}}
         with self.assertRaisesRegex(ValueError,'이름'):run(config)

@@ -3,32 +3,41 @@
   const states={ebvs:{},bems:{}};
   const label={ebvs:'EVS',bems:'BEMS'};
   const q=(mode,id)=>document.querySelector(`#${mode}-${id}`);
-  const settingKeys={ebvs:['nameMap','regionMap','excludedCodes'],bems:['building1','building2','building3']};
-  function settings(mode){return SeriesSettings.fromText(mode,Object.fromEntries(settingKeys[mode].map(k=>[k,q(mode,k).value])));}
+  const settingKeys={ebvs:['nameMap','regionMap','excludedCodes'],bems:[]};
+  function buildingValues(){return Array.from({length:states.bems.buildingCount},(_,i)=>q('bems','building'+(i+1)).value);}
+  function settings(mode){return SeriesSettings.fromText(mode,mode==='bems'?{buildings:buildingValues()}:Object.fromEntries(settingKeys[mode].map(k=>[k,q(mode,k).value])));}
+  function settingsChanged(mode){const s=states[mode];refresh(mode);if(!validate(mode,s.files)&&!s.uploading&&!s.uploads.length)selectFiles(mode,s.files);}
+  function renderBuildings(values){
+    states.bems.buildingCount=values.length;
+    q('bems','buildings').innerHTML=values.map((value,i)=>`<div class="building-entry"><label class="series-setting-field" for="bems-building${i+1}">대상 동 ${i+1}<input id="bems-building${i+1}" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(value)}"></label><button type="button" class="text-button" id="bems-remove${i+1}" aria-label="대상 동 ${i+1} 삭제">삭제</button></div>`).join('');
+    values.forEach((value,i)=>{const field=q('bems','building'+(i+1));field.value=value;field.addEventListener('input',()=>refresh('bems'));field.addEventListener('change',()=>settingsChanged('bems'));const remove=q('bems','remove'+(i+1));remove.disabled=values.length===1;remove.addEventListener('click',()=>{if(states.bems.buildingCount===1)return;const next=buildingValues();next.splice(i,1);renderBuildings(next);settingsChanged('bems');});});
+  }
   function period(mode){return q(mode,'year').value+String(q(mode,'month').value).padStart(2,'0');}
   function expected(mode){return settings(mode).buildings.flatMap(b=>['에너지원별','용도별'].map(s=>`${period(mode)}_${b}_${s}`));}
   const isArchive=(mode,files)=>mode==='bems'&&files.length===1&&/\.zip$/i.test(files[0].name);
   function validate(mode,files){
-    try{settings(mode);}catch(e){return e.message;}
+    let options;try{options=settings(mode);}catch(e){return e.message;}
     const archive=isArchive(mode,files);
-    if(!archive&&files.length!==(mode==='ebvs'?1:6))return mode==='ebvs'?'원본 파일 1개를 선택하세요.':'BEMS 파일 6개 또는 그 6개를 압축한 ZIP 1개를 선택하세요.';
+    const count=mode==='ebvs'?1:options.buildings.length*2;
+    if(!archive&&files.length!==count)return mode==='ebvs'?'원본 파일 1개를 선택하세요.':`BEMS 파일 ${count}개 또는 ZIP 1개를 선택하세요.`;
     if(files.some(f=>f.size===0||f.size>32*1024*1024))return '빈 파일은 사용할 수 없으며 파일당 32MB까지 가능합니다.';
     if(archive)return null;
     if(files.some(f=>!/^.+\.(xls|xlsx|csv|tsv)$/i.test(f.name)||f.name.startsWith('~$')))return '잠금 파일이 아닌 XLS·XLSX·CSV·TSV 원본을 선택하세요.';
     if(mode==='bems'){
       const names=files.map(f=>f.name.normalize('NFC').replace(/\.(xls|xlsx|csv|tsv)$/i,''));
-      if(new Set(names).size!==6)return '같은 동·종류의 파일이 중복됐습니다.';
+      if(new Set(names).size!==count)return '같은 동·종류의 파일이 중복됐습니다.';
       const missing=expected(mode).filter(n=>!names.includes(n));if(missing.length)return '파일명 또는 기준 연월을 확인하세요. 필요한 파일: '+missing.join(', ');
     }
     return null;
   }
   function refresh(mode){
     const s=states[mode];const error=validate(mode,s.files??[]),busy=s.uploading||s.submitting||['queued','running'].includes(s.job?.status);
-    q(mode,'run').disabled=!!busy||!!error||s.uploads?.length!==(mode==='ebvs'?1:6);
-    q(mode,'hint').textContent=s.unpacking?'ZIP 확인 중':s.uploading?`파일 확인 중 ${s.uploads?.length??0}/${s.files.length}개`:s.uploadError??error??'실행할 수 있습니다.';
-    q(mode,'selected').innerHTML=(s.archiveName?`<li><strong>ZIP: ${esc(s.archiveName)} → 원본 6개 확인</strong></li>`:'')+(s.files??[]).map(f=>`<li>${icon('file')}<span>${esc(f.name)}<small>${(f.size/1024).toFixed(0)} KB</small></span></li>`).join('');
     let options;try{options=settings(mode);}catch{}
-    if(mode==='bems')q(mode,'expected').innerHTML=options?expected(mode).map(name=>`<li>${esc(name)}.xls</li>`).join(''):'';
+    const count=mode==='ebvs'?1:(options?.buildings.length??s.buildingCount)*2;
+    q(mode,'run').disabled=!!busy||!!error||s.uploads?.length!==count;
+    q(mode,'hint').textContent=s.unpacking?'ZIP 확인 중':s.uploading?`파일 확인 중 ${s.uploads?.length??0}/${s.files.length}개`:s.uploadError??error??'실행할 수 있습니다.';
+    q(mode,'selected').innerHTML=(s.archiveName?`<li><strong>ZIP: ${esc(s.archiveName)} → 원본 ${s.files.length}개 확인</strong></li>`:'')+(s.files??[]).map(f=>`<li>${icon('file')}<span>${esc(f.name)}<small>${(f.size/1024).toFixed(0)} KB</small></span></li>`).join('');
+    if(mode==='bems'){q(mode,'expected').innerHTML=options?expected(mode).map(name=>`<li>${esc(name)}.xls</li>`).join(''):'';q(mode,'file-count').textContent=`${count}개`;q(mode,'file-label').textContent=`BEMS 파일 ${count}개 또는 ZIP 1개 선택`;}
   }
   async function removeUploads(list){await Promise.allSettled((list??[]).map(a=>api(`/api/uploads/${a.id}`,undefined,'DELETE')));}
   function infer(mode,files){
@@ -98,8 +107,9 @@
     for(let year=2015;year<=2100;year++)q(mode,'year').add(new Option(`${year}년`,String(year)));
     for(let month=1;month<=12;month++)q(mode,'month').add(new Option(`${month}월`,String(month)));
     q(mode,'year').value=String(previous.getFullYear());q(mode,'month').value=String(previous.getMonth()+1);
-    for(const key of settingKeys[mode]){q(mode,key).value=SeriesSettings.defaultText[key];q(mode,key).addEventListener('input',()=>refresh(mode));q(mode,key).addEventListener('change',()=>{refresh(mode);if(!validate(mode,s.files)&&!s.uploading&&!s.uploads.length)selectFiles(mode,s.files);});}
-    q(mode,'reset-settings').addEventListener('click',()=>{for(const key of settingKeys[mode])q(mode,key).value=SeriesSettings.defaultText[key];refresh(mode);if(!validate(mode,s.files)&&!s.uploading&&!s.uploads.length)selectFiles(mode,s.files);});
+    if(mode==='bems'){renderBuildings([...SeriesSettings.defaultBuildings]);q(mode,'add-building').addEventListener('click',()=>{renderBuildings([...buildingValues(),'']);refresh(mode);q(mode,'building'+s.buildingCount).focus?.();});}
+    for(const key of settingKeys[mode]){q(mode,key).value=SeriesSettings.defaultText[key];q(mode,key).addEventListener('input',()=>refresh(mode));q(mode,key).addEventListener('change',()=>settingsChanged(mode));}
+    q(mode,'reset-settings').addEventListener('click',()=>{if(mode==='bems')renderBuildings([...SeriesSettings.defaultBuildings]);else for(const key of settingKeys[mode])q(mode,key).value=SeriesSettings.defaultText[key];settingsChanged(mode);});
     for(const select of [q(mode,'year'),q(mode,'month')])select.addEventListener('change',()=>refresh(mode));
     q(mode,'files').addEventListener('change',e=>selectFiles(mode,e.target.files));
     const zone=q(mode,'files').closest('.dropzone');for(const name of ['dragover','dragenter'])zone.addEventListener(name,e=>{e.preventDefault();zone.classList.add('dragover');});for(const name of ['dragleave','drop'])zone.addEventListener(name,e=>{e.preventDefault();zone.classList.remove('dragover');});zone.addEventListener('drop',e=>selectFiles(mode,e.dataTransfer.files));

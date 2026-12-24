@@ -8,6 +8,10 @@ import {appRoot,python} from './engine.mjs';
 import {validateSeries,checkBemsNames} from './time_series_jobs.mjs';
 
 test('series parameters and filename roles are checked before processing',()=>{
+  const buildings=['43','56','75','902'],extraNames=buildings.flatMap(b=>['에너지원별','용도별'].map(s=>`202611_${b}_${s}.xls`));
+  assert.doesNotThrow(()=>validateSeries({mode:'bems',year:2026,month:11,inputs:extraNames,settings:{buildings}}));
+  assert.doesNotThrow(()=>checkBemsNames(extraNames,'202611',buildings));
+  assert.throws(()=>validateSeries({mode:'bems',year:2026,month:11,inputs:extraNames.slice(0,7),settings:{buildings}}));
   for(const body of [{},{mode:'gas'},{mode:'ebvs',year:2026,month:0,inputs:['x']},{mode:'bems',year:2026,month:11,inputs:['x']}])assert.throws(()=>validateSeries(body));
   const names=['43','56','75'].flatMap(b=>['에너지원별','용도별'].map(s=>`202611_${b}_${s}.xls`));assert.doesNotThrow(()=>checkBemsNames(names,'202611'));assert.throws(()=>checkBemsNames(names,'202612'));assert.throws(()=>checkBemsNames(names.slice(0,5).concat(names[0]),'202611'));
   assert.throws(()=>validateSeries({mode:'ebvs',year:2026,month:11,inputs:['x'],settings:{nameMap:{'111':'../bad'}}}));

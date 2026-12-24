@@ -40,11 +40,12 @@ export class BrowserClient{
     if(!((series?['ebvs','bems']:['gas','electricity','both']).includes(mode)))throw fail('작업 종류를 확인하세요.');
     let selected=[],settings,inputs={};
     if(series){
-      const count=mode==='ebvs'?1:6;if(!Array.isArray(body.inputs)||body.inputs.length!==count||new Set(body.inputs).size!==count)throw fail(`파일 ${count}개를 선택하세요.`);
-      settings=this.settings.normalize(mode,body.settings);selected=body.inputs.map(key=>this.asset(key,mode));
+      settings=this.settings.normalize(mode,body.settings);
+      const count=mode==='ebvs'?1:settings.buildings.length*2;if(!Array.isArray(body.inputs)||body.inputs.length!==count||new Set(body.inputs).size!==count)throw fail(`파일 ${count}개를 선택하세요.`);
+      selected=body.inputs.map(key=>this.asset(key,mode));
       if(mode==='bems'){
         const period=year+String(month).padStart(2,'0'),expected=settings.buildings.flatMap(b=>['에너지원별','용도별'].map(s=>period+'_'+b+'_'+s));const actual=selected.map(a=>a.name.normalize('NFC').replace(/\.(xls|xlsx|csv|tsv)$/i,''));
-        if(new Set(actual).size!==6||expected.some(n=>!actual.includes(n)))throw fail('파일명·연월·대상 동번호를 확인하세요.');
+        if(new Set(actual).size!==count||expected.some(n=>!actual.includes(n)))throw fail('파일명·연월·대상 동번호를 확인하세요.');
       }
     }else{
       const ids={master:body.master};if(mode!=='electricity'){ids.gas=body.gas;ids.sfims=body.sfims??this.defaults().sfims;}if(mode!=='gas'){ids.csv=body.csv;ids.boundary=body.boundary;ids.summary=body.summary??this.defaults().summary;}

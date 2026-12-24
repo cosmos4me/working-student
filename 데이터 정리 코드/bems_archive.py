@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 from zipfile import ZipFile, BadZipFile, ZIP_STORED, ZIP_DEFLATED
 
 MAX_FILE=32*1024*1024
-MAX_TOTAL=6*MAX_FILE
+MAX_TOTAL=192*1024*1024
 PATTERN=re.compile(r'(\d{4})(0[1-9]|1[0-2])_([1-9]\d{0,3})_(에너지원별|용도별)\.(xls|xlsx|csv|tsv)',re.I)
 
 
@@ -23,7 +23,7 @@ def decoded_name(info):
 def unpack(archive,destination):
     target=Path(destination)
     with ZipFile(archive) as z:
-        if len(z.infolist())>100:raise ValueError('ZIP 안의 항목이 너무 많습니다. BEMS 자료 6개만 압축하세요.')
+        if len(z.infolist())>100:raise ValueError('ZIP 내부 항목은 100개 이하여야 합니다.')
         selected=[];seen=set();periods=set();roles=set();total=0
         for info in z.infolist():
             if '\x00' in info.orig_filename:raise ValueError('ZIP 파일명에 잘못된 문자가 있습니다.')
@@ -44,10 +44,10 @@ def unpack(archive,destination):
             total+=info.file_size
             if total>MAX_TOTAL:raise ValueError('ZIP을 푼 전체 크기는 192MB 이하여야 합니다.')
             selected.append((info,base))
-        if len(selected)!=6:raise ValueError('ZIP 안에 BEMS 원본 파일 6개가 필요합니다.')
-        if len(periods)!=1:raise ValueError('ZIP 안의 파일 6개는 연월이 같아야 합니다.')
+        if not selected:raise ValueError('ZIP 안에 BEMS 원본 파일이 필요합니다.')
+        if len(periods)!=1:raise ValueError('ZIP 안의 파일은 연월이 같아야 합니다.')
         buildings=sorted({role[0] for role in roles},key=int)
-        if len(buildings)!=3 or roles!={(b,s) for b in buildings for s in ['에너지원별','용도별']}:raise ValueError('ZIP 안에는 3개 동의 에너지원별·용도별 자료가 각각 필요합니다.')
+        if roles!={(b,s) for b in buildings for s in ['에너지원별','용도별']}:raise ValueError('ZIP 안에는 각 동의 에너지원별·용도별 파일 2개가 모두 필요합니다.')
         target.mkdir(parents=True,exist_ok=False);files=[]
         for info,base in selected:
             # Never extract archive paths. Validated basenames go into our own new folder.

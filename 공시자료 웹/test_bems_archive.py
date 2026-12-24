@@ -30,7 +30,7 @@ class ArchiveTests(unittest.TestCase):
     def test_legacy_cp949_korean_filenames(self):
         report=unpack(self.archive(self.names(),legacy=True),self.root/'out');self.assertEqual({f['name'] for f in report['files']},set(self.names()))
     def test_missing_and_duplicate_roles(self):
-        with self.assertRaisesRegex(ValueError,'6개'):unpack(self.archive(self.names()[:5]),self.root/'out')
+        with self.assertRaisesRegex(ValueError,'2개'):unpack(self.archive(self.names()[:5]),self.root/'out')
         names=self.names();names[-1]=names[0].replace('.xls','.csv')
         with self.assertRaisesRegex(ValueError,'중복'):unpack(self.archive(names),self.root/'out')
         self.assertFalse((self.root/'out').exists())
@@ -38,6 +38,10 @@ class ArchiveTests(unittest.TestCase):
         names=self.names();names[-1]=names[-1].replace('202611','202612')
         with self.assertRaisesRegex(ValueError,'연월'):unpack(self.archive(names),self.root/'out')
         with self.assertRaisesRegex(ValueError,'파일명'):unpack(self.archive(self.names()+['readme.txt']),self.root/'out')
+    def test_additional_or_single_building_zip_requires_both_sources(self):
+        names=self.names()+[f'202611_902_{s}.csv' for s in ['에너지원별','용도별']]
+        report=unpack(self.archive(names),self.root/'four');self.assertEqual(report['buildings'],['43','56','75','902']);self.assertEqual(len(report['files']),8)
+        report=unpack(self.archive(names[-2:]),self.root/'one');self.assertEqual(report['buildings'],['902']);self.assertEqual(len(report['files']),2)
     def test_path_traversal_and_links_rejected(self):
         with self.assertRaisesRegex(ValueError,'경로'):unpack(self.archive(['../'+self.names()[0]]+self.names()[1:]),self.root/'out')
         p=self.archive(self.names())

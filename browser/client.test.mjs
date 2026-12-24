@@ -25,3 +25,23 @@ test('browser inputs, result download and saved history work without a server',a
   for(let i=0;i<30&&job.status!=='done';i++){await new Promise(setImmediate);job=await (await call('/api/jobs/'+job.id)).json();}assert.equal(job.status,'done');
   const restored=await new BrowserClient(store,rpc).init(),saved=await (await restored.fetch('/api/jobs')).json();assert.equal(saved.length,1);const file=await restored.fetch(saved[0].files.find(f=>f.key==='master').url);assert.equal(file.status,200);assert.deepEqual([...new Uint8Array(await file.arrayBuffer())],[80,75,3,4]);assert.equal((await (await restored.fetch('/api/bootstrap')).json()).assets.length,1);
 });
+
+test('browser BEMS accepts two files per selected building and rejects a missing source',async()=>{
+  let selected;const rpc={call:async(action,data)=>{
+    if(action==='write'||action==='remove')return {};
+    if(action==='series'){selected=data;return {zipName:'result.zip',output:'/data/result.zip'};}
+    if(action==='read')return {bytes:new Uint8Array([80,75,3,4])};
+    throw Error('Unexpected operation');
+  }};
+  const client=await new BrowserClient(new MemoryStore(),rpc).init(),inputs=[],buildings=['43','56','75','902'];
+  for(const building of buildings)for(const kind of ['에너지원별','용도별']){
+    const form=new FormData();form.append('file',new Blob(['시간,전기\n2026-11-01 0,1']),`202611_${building}_${kind}.csv`);
+    const response=await client.fetch('/api/upload?kind=bems',{method:'POST',body:form});assert.equal(response.status,201);inputs.push((await response.json()).id);
+  }
+  const body={mode:'bems',year:2026,month:11,inputs,settings:{buildings}};
+  assert.equal((await client.fetch('/api/series/jobs',{method:'POST',body:JSON.stringify({...body,inputs:inputs.slice(0,7)})})).status,400);
+  const response=await client.fetch('/api/series/jobs',{method:'POST',body:JSON.stringify(body)});assert.equal(response.status,202);
+  const first=await response.json();let job;
+  for(let i=0;i<30;i++){await new Promise(setImmediate);job=await (await client.fetch('/api/series/jobs/'+first.id)).json();if(job.status==='done')break;}
+  assert.equal(job.status,'done');assert.equal(selected.inputs.length,8);assert.deepEqual(selected.settings.buildings,buildings);assert.equal((await client.fetch(job.files[0].url)).status,200);
+});

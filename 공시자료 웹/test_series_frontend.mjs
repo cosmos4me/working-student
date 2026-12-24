@@ -66,6 +66,15 @@ test('BEMS building settings update expected names and submit all six custom sou
   await h.select('bems',raw);assert.equal(h.node('#bems-run').disabled,false);await h.start('bems');assert.deepEqual(Array.from(h.requests[0].settings.buildings),['23','43','902']);
   h.node('#bems-building1').value='43';h.node('#bems-building1').listeners.input();assert.equal(h.node('#bems-run').disabled,true);
 });
+test('BEMS adds and removes building fields and submits eight sources for four buildings',async()=>{
+  const h=await app();h.node('#bems-add-building').listeners.click();assert.equal(h.node('#bems-run').disabled,true);
+  h.node('#bems-building4').value='902';h.node('#bems-building4').listeners.input();assert.equal(h.node('#bems-file-count').textContent,'8개');
+  const raw=files().concat(['에너지원별','용도별'].map(s=>({name:`202611_902_${s}.csv`,size:20})));
+  await h.select('bems',raw.slice(0,7));assert.match(h.node('#bems-hint').textContent,/8개/);assert.equal(h.node('#bems-run').disabled,true);
+  await h.select('bems',raw);assert.equal(h.node('#bems-run').disabled,false);await h.start('bems');assert.equal(h.requests[0].inputs.length,8);assert.deepEqual(Array.from(h.requests[0].settings.buildings),['43','56','75','902']);
+  h.node('#bems-remove4').listeners.click();assert.equal(h.node('#bems-file-count').textContent,'6개');
+  h.node('#bems-reset-settings').listeners.click();assert.equal(h.node('#bems-building1').value,'43');assert.equal(h.node('#bems-building3').value,'75');
+});
 test('one BEMS ZIP expands to six uploads and infers the year/month from internal names',async()=>{
   const h=await app();h.node('#bems-year').value='2027';h.node('#bems-month').value='4';let uploaded=0;
   h.network.upload=async(url,o)=>{assert.match(url,/kind=bemsZip/);uploaded++;return response({id:'archive',name:o.body.file.name});};

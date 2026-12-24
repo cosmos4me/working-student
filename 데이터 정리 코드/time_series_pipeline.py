@@ -21,7 +21,7 @@ def settings_for(mode,settings=None):
     if not isinstance(settings,dict):raise ValueError('처리 설정 형식을 확인하세요.')
     if mode=='bems':
         buildings=settings.get('buildings',BUILDINGS)
-        if not isinstance(buildings,list) or len(buildings)!=3 or len(set(map(str,buildings)))!=3 or any(not isinstance(b,str) or not re.fullmatch(r'[1-9]\d{0,3}',b) for b in buildings):raise ValueError('BEMS 대상 동번호는 서로 다른 숫자 3개여야 합니다.')
+        if not isinstance(buildings,list) or not buildings or len(set(map(str,buildings)))!=len(buildings) or any(not isinstance(b,str) or not re.fullmatch(r'[1-9]\d{0,3}',b) for b in buildings):raise ValueError('BEMS 대상 동번호는 중복 없이 1개 이상 입력하세요.')
         return {'buildings':buildings}
     result={}
     for key,default,pattern in [('nameMap',NAME_MAP,r'\d{3}'),('regionMap',REGION_MAP,r'\d')]:
@@ -151,7 +151,7 @@ def bems_time(values,label):
 
 def bems(inputs,root,period,settings=None):
     buildings=settings_for('bems',settings)['buildings']
-    if len(inputs)!=6:raise ValueError('BEMS는 대상 3개 동의 에너지원별·용도별 파일 6개가 필요합니다.')
+    if len(inputs)!=len(buildings)*2:raise ValueError(f'BEMS는 대상 {len(buildings)}개 동의 에너지원별·용도별 파일 {len(buildings)*2}개가 필요합니다.')
     selected={}
     for item in inputs:
         key=bems_parts(item['name'],period)
@@ -183,7 +183,7 @@ def bems(inputs,root,period,settings=None):
             actual=sum(f['total'] for f in files if f['path'].startswith(f'{building}동/{item}/'))
             if not math.isclose(actual,total,rel_tol=1e-12,abs_tol=1e-6):raise ValueError(f'{building}동 {item} 합계가 원본과 다릅니다.')
             comparisons.append({'building':building,'item':item,'total':actual})
-    return {'inputRows':count,'buildingCount':3,'fileCount':len(files),'firstDate':min(first),'lastDate':max(last),'warnings':warnings,'files':files,'totals':comparisons,'notes':['·'.join(buildings)+'동 × 에너지원별·용도별 6개 파일을 사용합니다.','노트북과 동일하게 동 > 항목 > 월.csv 구조로 저장합니다.','24시는 노트북과 같이 같은 날짜의 24시 열로 유지합니다.']}
+    return {'inputRows':count,'buildingCount':len(buildings),'fileCount':len(files),'firstDate':min(first),'lastDate':max(last),'warnings':warnings,'files':files,'totals':comparisons,'notes':['·'.join(buildings)+f'동 × 에너지원별·용도별 {len(inputs)}개 파일을 사용합니다.','노트북과 동일하게 동 > 항목 > 월.csv 구조로 저장합니다.','24시는 노트북과 같이 같은 날짜의 24시 열로 유지합니다.']}
 
 
 def run(config):
