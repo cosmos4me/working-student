@@ -1,0 +1,35 @@
+# Track application source only. Monthly workbooks and local work folders stay local.
+/*
+!/.gitignore
+!/README.md
+!/package.json
+!/requirements.txt
+!/공시자료 웹/
+!/공시자료 정리 코드/
+!/데이터 정리 코드/
+
+**/.data/
+**/node_modules/
+**/pydeps/
+**/__pycache__/
+**/.pytest_cache/
+**/.venv/
+**/venv/
+**/outputs/
+**/uploads/
+**/backups/
+**/.env
+**/.env.*
+*.py[cod]
+*.log
+*.tmp
+*.bak
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.tsv
+*.zip
+*.pem
+*.key
+~$*
